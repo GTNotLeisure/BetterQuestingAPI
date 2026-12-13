@@ -16,13 +16,13 @@ on:
         required: false
         type: string
       dry_run:
-        description: 'Preview notes or prevent publication. Disable to publish.'
+        description: 'Preview changes without updating the release or Modrinth'
         default: true
         type: boolean
       operation:
-        description: 'Update notes, check access, or publish a release with missing JARs'
+        description: 'Update notes, verify access, publish missing JARs, or sync the Modrinth environment'
         type: choice
-        options: [notes, verify, publish]
+        options: [notes, verify, publish, environment]
         default: notes
 
 permissions:
