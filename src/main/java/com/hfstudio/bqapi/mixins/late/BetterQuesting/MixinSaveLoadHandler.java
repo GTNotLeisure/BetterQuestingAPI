@@ -24,7 +24,7 @@ import betterquesting.questing.QuestLineDatabase;
 @Mixin(value = SaveLoadHandler.class, remap = false)
 public abstract class MixinSaveLoadHandler {
 
-    @Inject(method = "loadDatabases(Lnet/minecraft/server/MinecraftServer;)V", at = @At("HEAD"))
+    @Inject(method = "loadDatabases(Lnet/minecraft/server/MinecraftServer;)V", at = @At("HEAD"), require = 1)
     private void hfstudio$bqapi$beginWorldLoad(MinecraftServer server, CallbackInfo ci) {
         BQApi.getRuntime()
             .beginWorldLoad(server);
@@ -32,7 +32,11 @@ public abstract class MixinSaveLoadHandler {
 
     @Inject(
         method = "loadDatabases(Lnet/minecraft/server/MinecraftServer;)V",
-        at = @At(value = "INVOKE", target = "Lbetterquesting/handlers/SaveLoadHandler;loadProgress()V"))
+        at = @At(
+            value = "INVOKE",
+            target = "Lbetterquesting/handlers/SaveLoadHandler;loadConfig()V",
+            shift = At.Shift.AFTER),
+        require = 1)
     private void hfstudio$bqapi$populateBeforeProgress(MinecraftServer server, CallbackInfo ci) {
         BQApi.getRuntime()
             .beforeWorldProgress(server);

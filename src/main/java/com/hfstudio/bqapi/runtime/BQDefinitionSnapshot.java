@@ -1,6 +1,5 @@
 package com.hfstudio.bqapi.runtime;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -29,13 +28,14 @@ public record BQDefinitionSnapshot(List<ChapterDefinition> chapters, List<QuestD
     }
 
     public QuestDefinition applyPatchesTo(QuestDefinition quest) {
-        return applyPatches(quest, questPatches.getOrDefault(quest.getUuid(), Collections.emptyList()));
+        List<UnaryOperator<QuestDefinition>> patches = questPatches.get(quest.getUuid());
+        return patches == null ? quest : applyPatches(quest, patches);
     }
 
     public static QuestDefinition applyPatches(QuestDefinition quest, List<UnaryOperator<QuestDefinition>> patches) {
         Objects.requireNonNull(quest, "quest");
         QuestDefinition result = quest;
-        for (UnaryOperator<QuestDefinition> patch : new ArrayList<>(patches)) {
+        for (UnaryOperator<QuestDefinition> patch : List.copyOf(patches)) {
             result = Objects.requireNonNull(patch.apply(result), "quest patch must not return null");
             if (!quest.getUuid()
                 .equals(result.getUuid())

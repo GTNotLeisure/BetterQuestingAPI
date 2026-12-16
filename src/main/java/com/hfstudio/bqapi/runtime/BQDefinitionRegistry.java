@@ -15,6 +15,7 @@ import java.util.function.UnaryOperator;
 
 import com.hfstudio.bqapi.api.definition.ChapterDefinition;
 import com.hfstudio.bqapi.api.definition.QuestDefinition;
+import com.hfstudio.bqapi.api.definition.QuestPlacementDefinition;
 
 public class BQDefinitionRegistry {
 
@@ -194,7 +195,14 @@ public class BQDefinitionRegistry {
     }
 
     public synchronized void setFileOverrideSnapshot(BQFileOverrideSnapshot snapshot) {
-        this.fileOverrideSnapshot = Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(snapshot, "snapshot");
+        if (fileOverrideSnapshot.getFileBackedQuestUuids()
+            .equals(snapshot.getFileBackedQuestUuids())
+            && fileOverrideSnapshot.getFileBackedChapterUuids()
+                .equals(snapshot.getFileBackedChapterUuids())) {
+            return;
+        }
+        this.fileOverrideSnapshot = snapshot;
         refreshDerivedViews();
     }
 
@@ -229,18 +237,29 @@ public class BQDefinitionRegistry {
         questChapterIdByUuid.clear();
         importedQuestChapterByQuestUuid.clear();
         for (ChapterDefinition chapter : chapters.values()) {
-            for (QuestDefinition q : chapter.getAllQuests()) {
-                questsByUuid.put(q.getUuid(), q);
-                questChapterIdByUuid.put(q.getUuid(), chapter.getId());
-                if (importedChapterSources.containsKey(chapter.getUuid())) {
-                    importedQuestChapterByQuestUuid.put(q.getUuid(), chapter.getUuid());
-                } else {
-                    importedQuestChapterByQuestUuid.remove(q.getUuid());
+            for (QuestPlacementDefinition placement : chapter.getPlacements()) {
+                indexQuest(chapter, placement.getQuest());
+            }
+            // A prerequisite imported by another chapter must not replace its original placement.
+            for (QuestDefinition extra : chapter.getExtraQuests()) {
+                if (!questsByUuid.containsKey(extra.getUuid())) {
+                    indexQuest(chapter, extra);
                 }
             }
         }
         for (QuestDefinition quest : questsByUuid.values()) {
             questsById.put(quest.getId(), quest);
+        }
+    }
+
+    private void indexQuest(ChapterDefinition chapter, QuestDefinition quest) {
+        UUID uuid = quest.getUuid();
+        questsByUuid.put(uuid, quest);
+        questChapterIdByUuid.put(uuid, chapter.getId());
+        if (importedChapterSources.containsKey(chapter.getUuid())) {
+            importedQuestChapterByQuestUuid.put(uuid, chapter.getUuid());
+        } else {
+            importedQuestChapterByQuestUuid.remove(uuid);
         }
     }
 

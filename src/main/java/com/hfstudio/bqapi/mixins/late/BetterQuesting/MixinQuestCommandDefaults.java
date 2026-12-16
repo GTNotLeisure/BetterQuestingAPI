@@ -16,12 +16,16 @@ import net.minecraft.server.MinecraftServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import com.google.common.collect.ImmutableSet;
 import com.hfstudio.bqapi.BQApi;
 import com.hfstudio.bqapi.runtime.BQManagedQuestProgress;
-import com.hfstudio.bqapi.runtime.BQRuntime;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 
 import betterquesting.api.questing.IQuest;
 import betterquesting.api.questing.IQuestLine;
@@ -67,55 +71,66 @@ public abstract class MixinQuestCommandDefaults {
     }
 
     @Redirect(
-        method = "saveLegacy(Lnet/minecraft/command/ICommandSender;Ljava/lang/String;Ljava/io/File;)V",
+        method = "snapshot",
         at = @At(
             value = "INVOKE",
             target = "Lbetterquesting/questing/QuestDatabase;writeToNBT(Lnet/minecraft/nbt/NBTTagList;Ljava/util/List;)Lnet/minecraft/nbt/NBTTagList;"))
-    private static NBTTagList hfstudio$bqapi$filterQuestNbtForSaveLegacy(QuestDatabase instance, NBTTagList nbt,
+    private static NBTTagList hfstudio$bqapi$filterArchiveQuests(QuestDatabase instance, NBTTagList nbt,
         List<UUID> subset) {
         return instance.writeToNBT(nbt, filteredSubset(subset, BQApi.getSaveFilteredQuestUuids(), instance.keySet()));
     }
 
     @Redirect(
-        method = "saveLegacy(Lnet/minecraft/command/ICommandSender;Ljava/lang/String;Ljava/io/File;)V",
+        method = "snapshot",
         at = @At(
             value = "INVOKE",
             target = "Lbetterquesting/questing/QuestLineDatabase;writeToNBT(Lnet/minecraft/nbt/NBTTagList;Ljava/util/List;)Lnet/minecraft/nbt/NBTTagList;"))
-    private static NBTTagList hfstudio$bqapi$filterQuestLineNbtForSaveLegacy(QuestLineDatabase instance, NBTTagList nbt,
+    private static NBTTagList hfstudio$bqapi$filterArchiveChapters(QuestLineDatabase instance, NBTTagList nbt,
         List<UUID> subset) {
         return instance.writeToNBT(nbt, filteredSubset(subset, BQApi.getSaveFilteredChapterUuids(), instance.keySet()));
     }
 
-    @Redirect(
-        method = { "load", "loadLegacy" },
+    @ModifyExpressionValue(
+        method = "applyDatabase",
         at = @At(
             value = "INVOKE",
-            target = "Lbetterquesting/questing/QuestDatabase;readProgressFromNBT(Lnet/minecraft/nbt/NBTTagList;Z)V"))
-    private static void hfstudio$bqapi$captureManagedProgressOnLoad(QuestDatabase instance, NBTTagList progressList,
-        boolean merge) {
-        BQManagedQuestProgress.capture(progressList, merge);
-        instance.readProgressFromNBT(progressList, merge);
+            target = "Lbetterquesting/questing/QuestDatabase;writeLoadedProgressToNBT(Lnet/minecraft/nbt/NBTTagList;Ljava/util/List;)Lnet/minecraft/nbt/NBTTagList;"),
+        require = 1)
+    private static NBTTagList hfstudio$bqapi$rememberProgress(NBTTagList progress,
+        @Share("loadedProgress") LocalRef<NBTTagList> loadedProgress) {
+        // Keep the snapshot local to this reload until BetterQuesting commits the staged database.
+        loadedProgress.set(progress);
+        return progress;
+    }
+
+    @Inject(
+        method = "applyDatabase",
+        at = @At(value = "INVOKE", target = "Lbetterquesting/handlers/SaveLoadHandler;ensureGlobalProgressLoaded()Z"),
+        require = 1)
+    private static void hfstudio$bqapi$restoreManagedQuests(CallbackInfoReturnable<Boolean> cir,
+        @Share("loadedProgress") LocalRef<NBTTagList> loadedProgress) {
+        BQManagedQuestProgress.capture(loadedProgress.get(), false);
+        BQApi.getRuntime()
+            .afterDatabaseLoad(hfstudio$bqapi$server());
     }
 
     @Redirect(
-        method = { "load", "loadLegacy" },
+        method = "applyDatabase",
         at = @At(
             value = "INVOKE",
             target = "Lbetterquesting/network/handlers/NetSettingSync;sendSync(Lnet/minecraft/entity/player/EntityPlayerMP;)V"))
     private static void hfstudio$bqapi$syncSettingsToCurrentPlayers(EntityPlayerMP player) {
-        MinecraftServer server = hfstudio$bqapi$server();
-        BQRuntime runtime = BQApi.getRuntime();
-        runtime.afterDatabaseLoad(server);
         if (player != null) {
             NetSettingSync.sendSync(player);
         } else {
-            runtime.getSynchronizer()
-                .syncSettings(server);
+            BQApi.getRuntime()
+                .getSynchronizer()
+                .syncSettings(hfstudio$bqapi$server());
         }
     }
 
     @Redirect(
-        method = { "load", "loadLegacy" },
+        method = "applyDatabase",
         at = @At(
             value = "INVOKE",
             target = "Lbetterquesting/network/handlers/NetQuestSync;quickSync(Ljava/util/UUID;ZZ)V"))
@@ -126,7 +141,7 @@ public abstract class MixinQuestCommandDefaults {
     }
 
     @Redirect(
-        method = { "load", "loadLegacy" },
+        method = "applyDatabase",
         at = @At(
             value = "INVOKE",
             target = "Lbetterquesting/network/handlers/NetChapterSync;sendSync(Lnet/minecraft/entity/player/EntityPlayerMP;Ljava/util/Collection;)V"))

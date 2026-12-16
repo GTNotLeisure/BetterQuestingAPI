@@ -26,6 +26,7 @@ import betterquesting.api.storage.BQ_Settings;
 import betterquesting.api.utils.NBTConverter;
 import betterquesting.questing.QuestDatabase;
 import betterquesting.questing.QuestLineDatabase;
+import betterquesting.storage.DefaultQuestArchive;
 
 public class BQFileBackedOverrideResolver {
 
@@ -37,29 +38,27 @@ public class BQFileBackedOverrideResolver {
     private static final String QUEST_LINE_FILE = "QuestLine.json";
 
     public BQFileOverrideSnapshot resolve(BQDefinitionRegistry registry) {
-        if (registry.getImportedQuestUuids()
-            .isEmpty()
-            && registry.getImportedChapterUuids()
-                .isEmpty()) {
-            return BQFileOverrideSnapshot.empty();
-        }
         if (BQ_Settings.defaultDir == null) {
             return BQFileOverrideSnapshot.empty();
         }
-        File defaultRoot = new File(BQ_Settings.defaultDir, DEFAULT_QUESTS_DIR);
-        File defaultLegacyFile = new File(BQ_Settings.defaultDir, DEFAULT_QUESTS_FILE);
-        if (!defaultRoot.isDirectory() && !defaultLegacyFile.isFile()) {
+        // Only existing definitions can override imported resources. Avoid parsing a large pack on first load.
+        if (Collections.disjoint(registry.getImportedQuestUuids(), QuestDatabase.INSTANCE.keySet())) {
             return BQFileOverrideSnapshot.empty();
         }
+        File archive = new File(BQ_Settings.defaultDir, DefaultQuestArchive.FILE_NAME);
+        File defaultRoot = new File(BQ_Settings.defaultDir, DEFAULT_QUESTS_DIR);
+        File defaultLegacyFile = new File(BQ_Settings.defaultDir, DEFAULT_QUESTS_FILE);
 
         Set<UUID> fileQuestUuids = new LinkedHashSet<>();
         Set<UUID> fileChapterUuids = new LinkedHashSet<>();
-        if (defaultRoot.isDirectory()) {
+        if (archive.isFile()) {
+            readDatabaseOverrides(archive, registry, fileQuestUuids, fileChapterUuids);
+        } else if (defaultRoot.isDirectory()) {
             fileQuestUuids.addAll(resolveQuestOverrides(new File(defaultRoot, QUESTS_DIR).toPath(), registry));
             fileChapterUuids.addAll(
                 resolveChapterOverrides(new File(defaultRoot, QUEST_LINES_DIR).toPath(), registry, fileQuestUuids));
         } else if (defaultLegacyFile.isFile()) {
-            readLegacyOverrides(defaultLegacyFile, registry, fileQuestUuids, fileChapterUuids);
+            readDatabaseOverrides(defaultLegacyFile, registry, fileQuestUuids, fileChapterUuids);
         }
         fileQuestUuids.removeIf(uuid -> !QuestDatabase.INSTANCE.containsKey(uuid));
         fileChapterUuids.removeIf(uuid -> !QuestLineDatabase.INSTANCE.containsKey(uuid));
@@ -140,10 +139,12 @@ public class BQFileBackedOverrideResolver {
         return false;
     }
 
-    private void readLegacyOverrides(File legacyFile, BQDefinitionRegistry registry, Set<UUID> fileQuestUuids,
+    private void readDatabaseOverrides(File file, BQDefinitionRegistry registry, Set<UUID> fileQuestUuids,
         Set<UUID> fileChapterUuids) {
         try {
-            NBTTagCompound root = readNbt(legacyFile.toPath());
+            NBTTagCompound root = DefaultQuestArchive.FILE_NAME.equals(file.getName())
+                ? DefaultQuestArchive.read(file.toPath())
+                : readNbt(file.toPath());
             Set<UUID> importedQuestUuids = registry.getImportedQuestUuids();
             NBTTagList questDatabase = root.getTagList("questDatabase", Constants.NBT.TAG_COMPOUND);
             for (int i = 0; i < questDatabase.tagCount(); i++) {
@@ -170,7 +171,7 @@ public class BQFileBackedOverrideResolver {
                 }
             }
         } catch (Exception e) {
-            LOGGER.warn("Failed to parse BetterQuesting legacy default file {}", legacyFile, e);
+            LOGGER.warn("Failed to parse BetterQuesting default database {}", file, e);
         }
     }
 

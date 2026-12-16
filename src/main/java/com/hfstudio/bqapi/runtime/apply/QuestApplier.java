@@ -1,7 +1,6 @@
 package com.hfstudio.bqapi.runtime.apply;
 
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -65,13 +64,14 @@ public class QuestApplier {
     public void apply(PreparedQuest prepared) {
         QuestDefinition definition = prepared.definition();
         IQuest quest = QuestDatabase.INSTANCE.get(definition.getUuid());
-        Map<Integer, ITask> oldTasks = quest == null ? new HashMap<>()
-            : copyEntries(
-                quest.getTasks()
-                    .getEntries());
-        migrateTasks(oldTasks, prepared.tasks());
         if (quest == null) {
             quest = QuestDatabase.INSTANCE.createNew(definition.getUuid());
+        } else {
+            migrateTasks(
+                copyEntries(
+                    quest.getTasks()
+                        .getEntries()),
+                prepared.tasks());
         }
         if (prepared.templateNbt() != null) {
             NBTTagCompound properties = (NBTTagCompound) prepared.templateNbt()

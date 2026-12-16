@@ -1,5 +1,7 @@
 package com.hfstudio.bqapi.api.builder;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -11,6 +13,7 @@ import com.hfstudio.bqapi.api.importer.ImportedQuestFolder;
 import com.hfstudio.bqapi.api.importer.ImportedQuestFolders;
 import com.hfstudio.bqapi.runtime.BQStableIdFactory;
 import com.hfstudio.bqapi.runtime.importer.BQImportedQuestLoader;
+import com.hfstudio.bqapi.runtime.importer.BQImportedQuestLoader.LineRequest;
 
 import betterquesting.api.utils.BigItemStack;
 import betterquesting.api.utils.UuidConverter;
@@ -91,6 +94,30 @@ public class ImportedChapterBuilder {
         this.iconNbt = Objects.requireNonNull(icon, "icon")
             .writeToNBT(new NBTTagCompound());
         return this;
+    }
+
+    /**
+     * Imports multiple chapters from one folder with a shared index. Builders can omit resourceFolder.
+     */
+    public static List<ChapterDefinition> buildAll(ImportedQuestFolder folder, ImportedChapterBuilder... chapters) {
+        Objects.requireNonNull(folder, "folder");
+        List<LineRequest> requests = new ArrayList<>(chapters.length);
+        for (ImportedChapterBuilder chapter : chapters) {
+            if (chapter.folder != null
+                && (chapter.folder.getClassLoader() != folder.getClassLoader() || !chapter.folder.getClasspathRoot()
+                    .equals(folder.getClasspathRoot()))) {
+                throw new IllegalArgumentException("Mismatched resource folder for " + chapter.id);
+            }
+            requests.add(
+                new LineRequest(
+                    chapter.id,
+                    chapter.lineDirectory,
+                    chapter.uuid,
+                    chapter.uuidFromResource,
+                    chapter.orderAfterEncoded,
+                    chapter.iconNbt));
+        }
+        return new BQImportedQuestLoader().importLines(folder, requests);
     }
 
     public ChapterDefinition build() {

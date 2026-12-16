@@ -59,7 +59,7 @@ public class BQRuntime {
     }
 
     /**
-     * Materializes definitions before either legacy or per-player progress is read.
+     * Materializes definitions after configuration loading and before global or per-player progress is read.
      */
     public void beforeWorldProgress(MinecraftServer server) {
         synchronized (this) {
@@ -121,6 +121,8 @@ public class BQRuntime {
                 result.chapterUuids()
                     .size());
         } finally {
+            // Never replay an abandoned reload against a later database.
+            BQManagedQuestProgress.reset();
             synchronized (this) {
                 reinjecting = false;
             }

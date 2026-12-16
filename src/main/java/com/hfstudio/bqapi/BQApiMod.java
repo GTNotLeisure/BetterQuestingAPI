@@ -9,7 +9,7 @@ import cpw.mods.fml.common.event.FMLServerStartingEvent;
     modid = BQApiMod.MODID,
     name = "BetterQuesting Runtime API",
     version = BQApiMod.VERSION,
-    dependencies = "required-after:betterquesting@[3.8.90-GTNH,3.8.94-GTNH];",
+    dependencies = "required-after:betterquesting@[3.8.96-GTNH,);",
     acceptableRemoteVersions = "*",
     acceptedMinecraftVersions = "1.7.10")
 public class BQApiMod {

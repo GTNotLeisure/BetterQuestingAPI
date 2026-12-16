@@ -23,7 +23,14 @@ public class ChapterApplier {
 
     public void apply(ChapterDefinition definition, Set<UUID> managedQuestUuids) {
         NBTTagCompound template = definition.getTemplateNbt();
-        NBTTagCompound iconNbt = template == null ? definition.getIconNbt() : null;
+        NBTTagCompound iconNbt = definition.getIconNbt();
+        if (template != null && iconNbt != null
+            && iconNbt.equals(
+                template.getCompoundTag("properties")
+                    .getCompoundTag("betterquesting")
+                    .getTag("icon"))) {
+            iconNbt = null;
+        }
         BigItemStack icon = iconNbt == null ? null : JsonHelper.JsonToItemStack(iconNbt);
         if (iconNbt != null && icon == null) {
             throw new IllegalArgumentException("Unable to load chapter icon from NBT");
@@ -40,13 +47,15 @@ public class ChapterApplier {
             }
         }
         if (template != null) {
+            // Placements are rebuilt below, including external entries.
+            template.removeTag("quests");
             chapter.readFromNBT(template);
         } else {
             chapter.setProperty(NativeProps.NAME, definition.getId());
             chapter.setProperty(NativeProps.DESC, "");
-            if (icon != null) {
-                chapter.setProperty(NativeProps.ICON, icon);
-            }
+        }
+        if (icon != null) {
+            chapter.setProperty(NativeProps.ICON, icon);
         }
         chapter.clear();
 
@@ -73,11 +82,17 @@ public class ChapterApplier {
         }
 
         UUID afterId = UuidConverter.decodeUuid(afterEncoded);
-        int afterIndex = QuestLineDatabase.INSTANCE.getOrderIndex(afterId);
+        if (afterId.equals(definition.getUuid())) {
+            return -1;
+        }
+        QuestLineDatabase database = QuestLineDatabase.INSTANCE;
+        int afterIndex = database.getOrderIndex(afterId);
         if (afterIndex < 0) {
-            return QuestLineDatabase.INSTANCE.getOrderedEntries()
+            return database.getStoredOrder()
                 .size();
         }
-        return afterIndex + 1;
+        // setOrderIndex removes the moving chapter before inserting it.
+        int currentIndex = database.getOrderIndex(definition.getUuid());
+        return currentIndex < afterIndex ? afterIndex : afterIndex + 1;
     }
 }
